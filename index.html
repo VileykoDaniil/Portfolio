@@ -132,6 +132,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .dust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .scene{position:fixed;inset:0;transform-origin:50% 50%;backface-visibility:hidden}
 .scene.moving{will-change:transform,opacity}
+.lite .obj svg.vd{filter:drop-shadow(0 18px 24px rgba(0,0,0,.7))}
+.lite .film::before{animation:none}
+.lite .player{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(8,8,8,.95)}
+.lite .cur{display:none}
+.lite .card__in{box-shadow:0 14px 24px -12px rgba(0,0,0,.9), 0 0 0 1px rgba(236,235,230,.12)}
 .panel{overflow:auto;overscroll-behavior:contain;visibility:hidden;background:transparent}
 .rail{position:fixed;right:var(--gut);top:50%;transform:translateY(-50%);z-index:50;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .rail button{position:relative;display:flex;align-items:center;gap:12px;height:26px;font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
@@ -270,7 +275,9 @@ body.music .cur svg{animation-duration:1.8s}
   .panel__body{padding-right:calc(var(--gut) + 10px);padding-bottom:110px}
   .rail{right:6px;gap:2px}.rail button{height:22px;gap:0}.rail button span{display:none}.rail button::after{width:8px}.rail button.on::after{width:14px}
   .rail__pos{right:-4px;height:22px;width:2px}
+  .player{padding:5px 10px 5px 5px;gap:8px}
 }
+@media (max-width:380px){.player .bars{display:none}.player{padding-right:6px}}
 @media (max-width:380px){.ptxt{display:none}}
 @media (prefers-reduced-motion:reduce){
   .film::before,.ring,.cur svg{animation:none}
@@ -484,6 +491,9 @@ body.music .cur svg{animation-duration:1.8s}
 <script>
 {
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// phones and tablets: same look, without the effects that repaint the whole screen every frame
+const lite = matchMedia('(pointer: coarse)').matches;
+if (lite) document.documentElement.classList.add('lite');
 const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
@@ -624,6 +634,7 @@ else {
 
 /* ---------- the chrome object: spring tilt, liquid wobble ---------- */
 const turb = $('#turb'), disp = $('#disp');
+if (lite) $$('svg.vd [filter]').forEach(g => g.removeAttribute('filter'));
 const tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
 let liquid = 3, liquidT = 3, lastMove = 0;
 addEventListener('pointermove', e => {
@@ -689,9 +700,11 @@ function frame(now) {
   if (!reduce) {
     tilt.vx = (tilt.vx + (tilt.tx - tilt.x) * .06 * dt) * Math.pow(.82, dt); tilt.x += tilt.vx * dt;
     tilt.vy = (tilt.vy + (tilt.ty - tilt.y) * .06 * dt) * Math.pow(.82, dt); tilt.y += tilt.vy * dt;
+    if (!lite) {
     if (now - lastMove > 1200) liquidT = 3;
     liquid += (liquidT - liquid) * .06 * dt; disp.setAttribute('scale', liquid.toFixed(2));
     const t = now / 1000; turb.setAttribute('baseFrequency', `${(0.012 + Math.sin(t * .6) * .004).toFixed(4)} ${(0.02 + Math.cos(t * .45) * .006).toFixed(4)}`);
+    }
   }
   // music: bars, and the VD with its ring jolting on the kick
   readLevels(now);
@@ -876,7 +889,7 @@ function tick(now) {
   }
   wheelTick(now);
   if (!settled || tween) render();
-  drawDust(now);
+  if (!lite || tween || !settled || dustDirty) { drawDust(now); dustDirty = false; }
   requestAnimationFrame(tick);
 }
 
@@ -977,9 +990,10 @@ space.addEventListener('touchend', e => {
 /* ---- ash drifting in depth: shows how fast and where the camera travels ---- */
 const dust = $('#dust'), dctx = dust.getContext('2d');
 const L = 5200, F = 900;
-const motes = Array.from({ length: 130 }, () => ({ x: (Math.random() - .5) * 3200, y: (Math.random() - .5) * 2000, z: Math.random() * L, r: Math.random() < .14, s: .6 + Math.random() * 1.4 }));
+const motes = Array.from({ length: lite ? 45 : 130 }, () => ({ x: (Math.random() - .5) * 3200, y: (Math.random() - .5) * 2000, z: Math.random() * L, r: Math.random() < .14, s: .6 + Math.random() * 1.4 }));
 let dpr = 1, mx = 0, my = 0, pmx = 0, pmy = 0, lastCam = 0;
-function sizeDust() { dpr = Math.min(2, devicePixelRatio || 1); dust.width = innerWidth * dpr; dust.height = innerHeight * dpr; }
+let dustDirty = true;
+function sizeDust() { dustDirty = true; dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1); dust.width = innerWidth * dpr; dust.height = innerHeight * dpr; }
 sizeDust(); addEventListener('resize', () => { sizeDust(); render(); });
 addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
 function drawDust(now) {
